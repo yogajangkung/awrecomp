@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Flashlight held at 45 degrees, its warm beam cutting up-right through the night background. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M43.5,57.5 L67.9,11.9 L96.1,40.1 L50.5,64.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="47"
+                android:startY="61"
+                android:endX="84"
+                android:endY="24"
+                android:startColor="#E6F2C14E"
+                android:endColor="#00F2C14E" />
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M29,79 L41,67"
+        android:strokeColor="#E8E6DF"
+        android:strokeWidth="9"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M40,68 L46,62"
+        android:strokeColor="#E8E6DF"
+        android:strokeWidth="14" />
+    <path
+        android:pathData="M42.2,55.1 L52.9,65.8"
+        android:strokeColor="#F2C14E"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+</vector>

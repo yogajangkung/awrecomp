@@ -1,0 +1,18 @@
+#version 450
+// aw-nr: BloomXbox.rfx blurPS (7 taps), as compute. Guest PS c4..c10 = offsets, c11..c17 = weights.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2DArray src;
+layout(set = 0, binding = 6, rgba16f) uniform writeonly image2DArray dst;
+layout(push_constant) uniform PC {
+  vec2 out_res;
+  vec2 offsets[7];
+  float weights[7];
+} pc;
+void main() {
+  ivec2 ip = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(vec2(ip), pc.out_res))) return;
+  vec2 uv = (vec2(ip) + 0.5) / pc.out_res;
+  vec4 c = vec4(0.0);
+  for (int i = 0; i < 7; ++i) c += textureLod(src, vec3(uv + pc.offsets[i], 0.0), 0.0) * pc.weights[i];
+  imageStore(dst, ivec3(ip, 0), c);
+}

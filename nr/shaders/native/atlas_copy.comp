@@ -1,0 +1,14 @@
+#version 450
+// aw-nr shadow atlas: one depth resolve copied straight from the host depth render target (float24
+// already rounded in the pixel shader, D32 storage) into the R32F atlas image the shadow lookups
+// sample, in place of resolve-to-guest-memory + k_24_8_FLOAT texture reload. Guest 20e4 depth spans
+// [0, 2); rexglue's host depth holds guest / 2 (viewport z 0..0.5), so *2 (exact) restores it.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D src[6];
+layout(set = 0, binding = 6, r32f) uniform writeonly image2D dst;
+layout(push_constant) uniform PC { ivec2 src_offset; ivec2 dst_offset; ivec2 size; } pc;
+void main() {
+  ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(p, pc.size))) return;
+  imageStore(dst, pc.dst_offset + p, vec4(2.0 * texelFetch(src[0], pc.src_offset + p, 0).r));
+}

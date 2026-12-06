@@ -1,0 +1,50 @@
+# Alan Wake codegen analysis — initial bring-up.
+# Keep registers in the shared PPC context until the runtime is stable.
+cr_as_local = false
+xer_as_local = false
+ctr_as_local = false
+non_volatile_as_local = false
+non_argument_as_local = false
+
+# CRT save/restore tables found in the verified PE (ReXGlue auto-detected):
+#   savegprlr_14 = 0x8271C450   restgprlr_14 = 0x8271C4A0
+#   savefpr_14   = 0x8271CAD0   restfpr_14   = 0x8271CB1C
+#   savevmx_14   = 0x8271D9C0   restvmx_14   = 0x8271DC58
+#   savevmx_64   = 0x8271DA54   restvmx_64   = 0x8271DCEC
+# ReXGlue detects these from the code; add manual [[functions]] only for
+# regions the analyser misses.
+
+[functions]
+# Branch target not covered by automatic discovery:
+#   b 0x826BB938 from 0x826BB944 (ReXGlue validation error)
+"0x826BB938" = { }
+
+# Indirect call target without .pdata (runtime fatal at boot):
+"0x8294FE78" = { }
+
+# Indirect call target without .pdata (runtime fatal at boot):
+"0x826C4188" = { }
+
+# Indirect call target without .pdata (auto bring-up):
+"0x826BF148" = { }
+
+# Indirect call target without .pdata (menu path):
+"0x82751420" = { }
+
+# Indirect call target without .pdata (save/level load, crash at 0x82837030):
+"0x82837030" = { }
+
+# Indirect call target without .pdata (world load):
+"0x82837080" = { }
+
+# Thunk table entry (auto bring-up):
+"0x82837098" = { }
+
+# Thunk table entry (auto bring-up):
+"0x828370B0" = { }
+
+# Thunk table entry (auto bring-up):
+"0x828370C8" = { }
+
+# Thunk table entry (auto bring-up):
+"0x828370E0" = { }

@@ -1,0 +1,29 @@
+# Game data and build output — never commit.
+dump/
+generated/
+toolchain/
+logs/
+*.xex
+*.pe
+*.iso
+*.zip
+build/
+out/
+*.apk
+*.log
+reports/
+
+# Android build state and machine paths
+.gradle/
+.cxx/
+local.properties
+# Backups from edits, stray notes
+*.before-*
+android/*.txt
+# Remedy's shader sources extracted from the game data (copyrighted); vk_compat.h is ours
+nr/shaders/rfx/
+nr/shaders/out/
+nr/shaders/include/*
+!nr/shaders/include/vk_compat.h
+# Binary driver (Mesa Turnip, MIT), fetched separately: see docs/05-android-build.md
+*.so

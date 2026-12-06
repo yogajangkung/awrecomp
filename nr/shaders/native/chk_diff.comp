@@ -1,0 +1,37 @@
+#version 450
+// aw-nr self check: per-texel compare of a native image (a) with the guest's result (b).
+// Accumulates into 8 uints at base: max |a-b| (float bits), sum |a-b|*1024, non-finite texels in
+// a and b, sum luminance(a)*256, sum luminance(b)*256, texel count.
+layout(local_size_x = 8, local_size_y = 8) in;
+// Texture-binding views are 2D arrays; the swap (frontbuffer) view is plain 2D (-DPLAIN_2D).
+#ifdef PLAIN_2D
+#define SAMPLER sampler2D
+#define AT(p) (p)
+#else
+#define SAMPLER sampler2DArray
+#define AT(p) ivec3(p, 0)
+#endif
+layout(set = 0, binding = 0) uniform SAMPLER a;
+layout(set = 0, binding = 1) uniform SAMPLER b;
+layout(set = 0, binding = 7, std430) buffer Out { uint v[]; } o;
+layout(push_constant) uniform PC { ivec2 size; uint base; uint pad; ivec2 offset; } pc;
+bool finite4(vec4 c) { return !any(isnan(c)) && !any(isinf(c)); }
+float lum(vec4 c) { return dot(c.rgb, vec3(0.3086, 0.6094, 0.0820)); }
+void main() {
+  ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(p, pc.size))) return;
+  vec4 ca = texelFetch(a, AT(pc.offset + p), 0);
+  vec4 cb = texelFetch(b, AT(pc.offset + p), 0);
+  bool fa = finite4(ca), fb = finite4(cb);
+  if (fa && fb) {
+    vec3 d3 = abs(ca.rgb - cb.rgb);
+    float d = max(d3.r, max(d3.g, d3.b));
+    atomicMax(o.v[pc.base + 0], floatBitsToUint(d));
+    atomicAdd(o.v[pc.base + 1], uint(min(d, 64.0) * 1024.0));
+  }
+  if (!fa) atomicAdd(o.v[pc.base + 2], 1u);
+  if (!fb) atomicAdd(o.v[pc.base + 3], 1u);
+  if (fa) atomicAdd(o.v[pc.base + 4], uint(clamp(lum(ca), 0.0, 64.0) * 256.0));
+  if (fb) atomicAdd(o.v[pc.base + 5], uint(clamp(lum(cb), 0.0, 64.0) * 256.0));
+  atomicAdd(o.v[pc.base + 6], 1u);
+}

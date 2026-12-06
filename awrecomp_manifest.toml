@@ -1,0 +1,9 @@
+[project]
+name = "awrecomp"
+sdk_version = "0.10.0"
+game_root = "dump"
+
+[entrypoint]
+file_path = "dump/default.xex"
+out_directory_path = "generated/default"
+includes = ["aw_analysis.toml"]

@@ -1,0 +1,42 @@
+#version 450
+// aw-nr: BloomXbox.rfx downsample4x4_PS (960x544 HDR -> 240x136 + bloom threshold), as compute.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2DArray src;    // HDR scene (bilinear)
+layout(set = 0, binding = 1) uniform sampler2DArray depth;  // linear depth, half res (point)
+layout(set = 0, binding = 6, rgba16f) uniform writeonly image2DArray dst;
+layout(push_constant) uniform PC {
+  vec2 out_res;      // guest VS c0 (g_vOutputRes)
+  vec2 src_res;      // g_vShrinkSourceRes
+  vec2 depth_res;    // g_vScreenRes / 2
+  float intensity;   // guest PS c4.x (g_fBloomIntensity)
+  float threshold;   // guest PS c5.x (g_fBloomThreshold)
+} pc;
+float luminance(vec3 c) { return dot(c, vec3(0.3086, 0.6094, 0.0820)); }
+vec4 bloomThreshold(vec4 c, float fBloomIntensity) {
+  float L = luminance(c.rgb);
+  float t = pc.threshold * 2.0;
+  float a = t / ((t + 1.0) * (t + 1.0));
+  float b = 1.0 - (2.0 * t) / (t + 1.0);
+  L = (L < t + 1.0) ? a * L * L + b * L : L - t;
+  L = max(L, 0.0);
+  L = pow(1.0 - exp(L * -fBloomIntensity), 8.0);
+  return c * L;
+}
+// Xbox asm: tfetch2D unnormalized at VPOS*4 + offset (VPOS integer, no +0.5); rexglue adds a
+// 1.5/1024 texel rounding epsilon to fetch offsets.
+const float kRound = 1.5 / 1024.0;
+vec4 fetch(vec2 p, vec2 off) { return textureLod(src, vec3((p * 4.0 + off + kRound) / pc.src_res, 0.0), 0.0); }
+void main() {
+  ivec2 ip = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(vec2(ip), pc.out_res))) return;
+  vec2 p = vec2(ip);  // VPOS
+  vec4 c = (fetch(p, vec2(0.5, 0.5)) + fetch(p, vec2(2.5, 0.5)) + fetch(p, vec2(0.5, 2.5)) +
+            fetch(p, vec2(2.5, 2.5))) / 4.0;
+  float i = pc.intensity;
+  // No depth texture bound (fetch slot holds a vertex fetch): the guest fetch returns 0.
+  float d = pc.depth_res.x > 0.0
+                ? textureLod(depth, vec3((p * 2.0 + kRound) / pc.depth_res, 0.0), 0.0).x
+                : 0.0;
+  if (d > 1490.0) i *= 16.0;  // extra bloom for sky
+  imageStore(dst, ivec3(ip, 0), bloomThreshold(c, i));
+}

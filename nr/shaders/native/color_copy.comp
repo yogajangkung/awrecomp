@@ -1,0 +1,12 @@
+#version 450
+// aw-nr: copy a host color render target region straight into a native texture image, in place of
+// resolve-to-guest-memory + texture reload. Built per FMT: rgba16f, rgba8, r16f.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D src[6];
+layout(set = 0, binding = 6, FMT) uniform writeonly image2D dst;
+layout(push_constant) uniform PC { ivec2 src_offset; ivec2 dst_offset; ivec2 size; } pc;
+void main() {
+  ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(p, pc.size))) return;
+  imageStore(dst, pc.dst_offset + p, texelFetch(src[0], pc.src_offset + p, 0));
+}
