@@ -14,6 +14,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- lets simpleperf profile release builds (profiling only, no debugging). -->
+        <profileable android:shell="true" />
         <activity android:name=".MainActivity">
             <intent-filter tools:node="removeAll" />
         </activity>

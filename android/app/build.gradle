@@ -33,6 +33,8 @@ android {
         nr {
             dimension 'renderer'
             applicationIdSuffix '.nr'
+            // API 29+: native ELF TLS instead of the NDK's emulated TLS (__emutls_get_address).
+            minSdk 29
             manifestPlaceholders = [appLabel: 'Alan Wake NR']
             externalNativeBuild { cmake { arguments '-DAW_NR=ON' } }
         }

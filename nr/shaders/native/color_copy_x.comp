@@ -1,0 +1,65 @@
+#version 450
+// aw-nr: guest resolves that read EDRAM in another MSAA layout than the target that drew it.
+// BOX: a 4x k0123 resolve of a 1x target: guest sample k of pixel p is host pixel
+//   2p + (k & 1, k >> 1); the samples go through the EDRAM format, are summed in order and * 1/4.
+// UNPACK: a 1x resolve of a 4x target: pixel P is sample (P.x & 1) | ((P.y & 1) << 1) of host
+//   pixel P / 2.
+layout(local_size_x = 8, local_size_y = 8) in;
+#ifdef UNPACK
+layout(set = 0, binding = 0) uniform sampler2DMS src[6];
+#else
+layout(set = 0, binding = 0) uniform sampler2D src[6];
+#endif
+layout(set = 0, binding = 6, FMT) uniform writeonly image2D dst;
+layout(push_constant) uniform PC { ivec2 src_offset; ivec2 dst_offset; ivec2 size; } pc;
+#ifdef F7E3
+// k_2_10_10_10_FLOAT target (host rgba16f): the guest resolve stores it in EDRAM as 7e3 (xenia
+// UnclampedFloat32To7e3: NClamp to [0, 31.875], round to nearest even) and 2-bit unorm alpha,
+// then reads it back (Float7e3To32, alpha / 3). Same steps here, so the copy is bit-exact.
+uint F32To7e3(float f) {
+  f = isnan(f) ? 0.0 : clamp(f, 0.0, 31.875);
+  uint u = floatBitsToUint(f);
+  uint b = u < 0x3E800000u ? ((u & 0x7FFFFFu) | 0x800000u) >> min(125u - (u >> 23), 24u)
+                           : u - (124u << 23);
+  return ((b + 0x7FFFu + ((b >> 16) & 1u)) >> 16) & 0x3FFu;
+}
+float F7e3To32(uint v) {
+  uint e = (v >> 7) & 7u, m = v & 0x7Fu;
+  if (e == 0u) {
+    if (m == 0u) return 0.0;
+    uint msb = uint(findMSB(m));
+    e = msb - 6u;
+    m = m << (7u - msb);
+  }
+  return uintBitsToFloat(bitfieldInsert(m, e + 124u, 7, 8) << 16);
+}
+vec4 Through7e3(vec4 c) {
+  float a = isnan(c.a) ? 0.0 : clamp(c.a, 0.0, 1.0);
+  return vec4(F7e3To32(F32To7e3(c.r)), F7e3To32(F32To7e3(c.g)), F7e3To32(F32To7e3(c.b)),
+              float(uint(a * 3.0 + 0.5)) / 3.0);
+}
+#endif
+vec4 Edram(vec4 c) {
+#ifdef F7E3
+  c = Through7e3(c);
+#endif
+  return c;
+}
+void main() {
+  ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(p, pc.size))) return;
+#ifdef UNPACK
+  vec4 c = Edram(texelFetch(src[0], pc.src_offset + (p >> 1), (p.x & 1) | ((p.y & 1) << 1)));
+#else
+  ivec2 q = pc.src_offset + p * 2;
+  vec4 c = Edram(texelFetch(src[0], q, 0));
+  c += Edram(texelFetch(src[0], q + ivec2(1, 0), 0));
+  c += Edram(texelFetch(src[0], q + ivec2(0, 1), 0));
+  c += Edram(texelFetch(src[0], q + ivec2(1, 1), 0));
+  c *= 0.25;
+#endif
+#ifdef UNORM10
+  c.rgb = floor(clamp(c.rgb, 0.0, 1.0) * 1023.0 + 0.5) / 1023.0;
+#endif
+  imageStore(dst, pc.dst_offset + p, c);
+}

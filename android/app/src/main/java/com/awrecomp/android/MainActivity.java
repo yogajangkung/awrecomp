@@ -35,10 +35,10 @@ public class MainActivity extends SDLActivity {
     protected void onCreate(Bundle state) {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         if (isNr()) {
-            // The game runs at 30 FPS: a 120 Hz panel only makes SurfaceFlinger compose (and the
-            // display draw power) four times per game frame.
+            // The game runs at 30 FPS (frame_rate_limit): a faster panel only makes SurfaceFlinger
+            // compose, and the display draw power, more than once per game frame.
             android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.preferredRefreshRate = 60f;
+            lp.preferredRefreshRate = 30f;
             getWindow().setAttributes(lp);
         }
         File root = getExternalFilesDir(null);
@@ -50,9 +50,9 @@ public class MainActivity extends SDLActivity {
                 // nativeLibraryDir, and put data/config in the external files dir.
                 Os.setenv("REX_APP_FOLDER", getApplicationInfo().nativeLibraryDir, true);
                 Os.setenv("AWRECOMP_FILES", root.getAbsolutePath(), true);
-                // The game's 4x MSAA stays off unless the launch asks for it
-                // (am start ... --ez aa true), read by the sub_8226A398 hook.
-                boolean aa = getIntent() != null && getIntent().getBooleanExtra("aa", false);
+                // The game's 4x MSAA, read by the sub_8226A398 hook: on by default in the nr
+                // flavor, off elsewhere; am start ... --ez aa true/false overrides.
+                boolean aa = getIntent() != null && getIntent().getBooleanExtra("aa", isNr());
                 Os.setenv("AWRECOMP_ANTIALIASING", aa ? "1" : "0", true);
                 String iso = getIntent() != null ? getIntent().getStringExtra(EXTRA_ISO) : null;
                 Os.unsetenv("AWRECOMP_ISO");
@@ -103,6 +103,23 @@ public class MainActivity extends SDLActivity {
         installTouchControls();
     }
 
+    // aw-nr: the game reads no motion sensor; SDL would keep the accelerometer streaming at
+    // 100 Hz (SENSOR_DELAY_GAME) for its whole run.
+    @Override
+    protected org.libsdl.app.SDLSurface createSDLSurface(android.content.Context context) {
+        if (!isNr()) {
+            return super.createSDLSurface(context);
+        }
+        return new org.libsdl.app.SDLSurface(context) {
+            @Override
+            protected void enableSensor(int sensortype, boolean enabled) {
+                if (sensortype != android.hardware.Sensor.TYPE_ACCELEROMETER) {
+                    super.enableSensor(sensortype, enabled);
+                }
+            }
+        };
+    }
+
     // Vulkan driver: Turnip on Adreno 7xx/8xx when the APK carries it, else the
     // phone's own. A launch can pick one (am start ... --es driver system|turnip).
     @Override
@@ -121,12 +138,17 @@ public class MainActivity extends SDLActivity {
             args.add("--android_gpu_driver_name=" + TURNIP);
         }
         // aw-nr self check from adb: am start ... --es awnr_check shadow|takeover|off
-        for (String key : new String[] {"awnr_check", "awnr_check_frames", "awnr_clear_kinds", "awnr_fast_mul", "awnr_inpass_copy", "awnr_native_ps", "vulkan_dynamic_rendering", "vulkan_validation_enabled"}) {
+        for (String key : new String[] {"awnr_check", "awnr_check_frames", "awnr_clear_kinds", "awnr_census", "awnr_dont_care_load", "awnr_fast_mul", "awnr_inpass_copy", "awnr_pin_threads", "awnr_adpf", "awnr_adpf_hot_fps", "awnr_adpf_test_headroom", "awnr_native_hdr_pass", "awnr_pass_profile", "awnr_preload_resolved", "awnr_native_ps", "awnr_render_scale", "awnr_tex_bias_skip_ui", "texture_lod_bias", "dump_shaders", "vulkan_dynamic_rendering", "vulkan_validation_enabled"}) {
             String value = getIntent() != null ? getIntent().getStringExtra(key) : null;
             if (value != null) args.add("--" + key + "=" + value);
         }
         // aw-nr: dynamic rendering (in-pass copies, 2.9 ms/frame faster on Turnip) also when an
         // older seeded config still turns it off; an adb extra above wins.
+        // aw-nr: only errors in the log while playing (pipeline creation, file probes and the like
+        // were info/warning lines written to the SD card); the adb self check keeps its info lines.
+        if (isNr() && (getIntent() == null || getIntent().getStringExtra("awnr_check") == null)) {
+            args.add("--log_level=error");
+        }
         if (isNr() && (getIntent() == null || getIntent().getStringExtra("vulkan_dynamic_rendering") == null)) {
             args.add("--vulkan_dynamic_rendering=true");
         }

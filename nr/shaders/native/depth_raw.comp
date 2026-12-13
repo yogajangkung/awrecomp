@@ -1,0 +1,31 @@
+#version 450
+// aw-nr: a k_24_8_FLOAT depth resolve read back as k_8_8_8_8 (the raw EDRAM word). Builds the same
+// word the guest resolve stores, (20e4 depth << 8) | stencil, from the host depth render target
+// (D32, holding guest depth / 2) and its stencil, and writes its bytes little-endian (R = stencil)
+// to an rgba8 image. The 20e4 conversion is rexglue's PreClampedDepthTo20e4 with the 0..0.5 remap,
+// as in its EDRAM dump.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D src[6];
+layout(set = 0, binding = 1) uniform usampler2D src_stencil;
+layout(set = 0, binding = 6, rgba8) uniform writeonly image2D dst;
+layout(push_constant) uniform PC {
+  ivec2 src_offset;
+  ivec2 dst_offset;
+  ivec2 size;
+  uint round_to_nearest_even;
+} pc;
+void main() {
+  ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(p, pc.size))) return;
+  uint u = floatBitsToUint(texelFetch(src[0], pc.src_offset + p, 0).r);
+  uint b = u < (0x38800000u - (1u << 23))
+               ? ((u & 0x7FFFFFu) | 0x800000u) >> min(112u - (u >> 23), 24u)
+               : u - (111u << 23);
+  if (pc.round_to_nearest_even != 0u) {
+    b += 3u + ((b >> 3) & 1u);
+  }
+  uint word = (((b >> 3) & 0xFFFFFFu) << 8) | (texelFetch(src_stencil, pc.src_offset + p, 0).r & 0xFFu);
+  imageStore(dst, pc.dst_offset + p,
+             vec4(float(word & 0xFFu), float((word >> 8) & 0xFFu), float((word >> 16) & 0xFFu),
+                  float(word >> 24)) / 255.0);
+}

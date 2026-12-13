@@ -1,9 +1,9 @@
 # Alan Wake codegen analysis — initial bring-up.
-# Keep registers in the shared PPC context until the runtime is stable.
-cr_as_local = false
-xer_as_local = false
-ctr_as_local = false
-non_volatile_as_local = false
+# CR, XER, CTR (step 1, 2026-12-09) and the non-volatile registers r14-r31, f14-f31, v14-v31, v64-v127 (step 3) as function locals.
+cr_as_local = true
+xer_as_local = true
+ctr_as_local = true
+non_volatile_as_local = true
 non_argument_as_local = false
 
 # CRT save/restore tables found in the verified PE (ReXGlue auto-detected):

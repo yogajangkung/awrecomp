@@ -78,6 +78,9 @@ cd android && ./gradlew :app:assembleNrRelease
 - **The Turnip driver** (`libvulkan_turnip_gen8.so`, Mesa, MIT). Place it in
   `android/app/src/main/jniLibs/arm64-v8a/`.
 - **Game data:** ISO, XEX, PE, generated code, and Remedy's shader sources. Use your own disc.
+- **aw-nr sources generated from the recompiled code:** `src/aw_hot_locals.cpp`,
+  `src/aw_pm4_draws.cpp` and `src/aw_fmod_mix.cpp`. After codegen, rebuild them with
+  `tools/localize_hot.py`, `tools/pm4_native_gen.py` and `tools/fmod_neon_gen.py`.
 
 ## License
 

@@ -27,3 +27,8 @@ nr/shaders/include/*
 !nr/shaders/include/vk_compat.h
 # Binary driver (Mesa Turnip, MIT), fetched separately: see docs/05-android-build.md
 *.so
+graphify-out/
+# aw-nr sources generated from generated/default (game code): rerun their tools/ generator
+src/aw_fmod_mix.cpp
+src/aw_hot_locals.cpp
+src/aw_pm4_draws.cpp

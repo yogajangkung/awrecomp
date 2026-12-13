@@ -17,6 +17,9 @@ set(SDL_STATIC OFF CACHE BOOL "Use shared SDL" FORCE)
 option(AW_NR "Build the aw-nr native renderer app" OFF)
 if(AW_NR)
     add_compile_definitions(AW_NR=1)
+    # aw-nr only: ARMv8.2 (LSE atomics and the rest; every arm64 phone that runs this has it)
+    # instead of the NDK's ARMv8.0 baseline.
+    add_compile_options(-march=armv8.2-a)
 endif()
 
 add_subdirectory("${REXSDK_DIR}" rexglue-sdk)
@@ -32,6 +35,22 @@ set_target_properties(awrecomp PROPERTIES OUTPUT_NAME main)
 # Recompiled functions are weak (hookable) and exported, so each guest call went
 # through the PLT. Bind them inside the library; hooks still win at link time.
 target_link_options(awrecomp PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-Bsymbolic-functions")
+
+if(AW_NR)
+    # Recompiled guest code has no host buffers to overflow: drop the NDK's default stack
+    # canaries and fortified libc calls from it.
+    target_compile_options(awrecomp PRIVATE -fno-stack-protector -U_FORTIFY_SOURCE)
+    # Hot leaf functions with their guest registers in locals (tools/localize_hot.py).
+    target_sources(awrecomp PRIVATE "${AWRECOMP_ROOT}/src/aw_hot_locals.cpp")
+    # D3D state flush and draws as native commands instead of PM4 (tools/pm4_native_gen.py).
+    target_sources(awrecomp PRIVATE "${AWRECOMP_ROOT}/src/aw_pm4_native.cpp"
+                                    "${AWRECOMP_ROOT}/src/aw_pm4_draws.cpp"
+                                    "${AWRECOMP_ROOT}/src/aw_fmod_mix.cpp"
+                                    "${AWRECOMP_ROOT}/src/aw_fmod_native.cpp"
+                                    "${AWRECOMP_ROOT}/src/aw_tess_native.cpp")
+    # They push into the command processor's queue directly (same .so the runtime loads).
+    target_link_libraries(awrecomp PRIVATE rex::gpu-xenos)
+endif()
 
 target_include_directories(awrecomp PRIVATE
     "${AWRECOMP_ROOT}"
